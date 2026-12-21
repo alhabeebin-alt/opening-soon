@@ -114,6 +114,29 @@
   setInterval(tick, 1000);
   $('year').textContent = new Date().getFullYear();
 
+  // Auto-refresh (mobile/desktop): every 10s, fetch the page again and
+  // reload ONLY if a new version has been deployed (content differs).
+  if (location.protocol.startsWith('http')) {
+    const pageUrl = location.pathname;
+    const fetchPage = () =>
+      fetch(pageUrl + '?v=' + Date.now(), { cache: 'no-store' })
+        .then(r => (r.ok ? r.text() : null))
+        .catch(() => null);
+    (async () => {
+      const baseline = await fetchPage();
+      if (!baseline) return;
+      setInterval(async () => {
+        if (document.hidden) return;
+        const latest = await fetchPage();
+        if (latest && latest !== baseline) {
+          const emailEl = $('email');
+          const typing = document.activeElement === emailEl && emailEl.value.trim();
+          if (!typing) location.reload();
+        }
+      }, 10000);
+    })();
+  }
+
   // --- Supabase config -------------------------------------------------
   // Paste your values from Supabase dashboard -> Settings -> API.
   // The anon (public) key is safe to expose; NEVER put the service_role key here.
