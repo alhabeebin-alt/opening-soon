@@ -84,7 +84,7 @@
 
   <form id="notifyForm" novalidate>
     <input type="email" id="email" placeholder="Enter your email address" aria-label="Email address" required>
-    <button type="submit">Notify Me</button>
+    <button type="submit" id="notifyBtn">Notify Me</button>
   </form>
   <p class="msg" id="msg" role="status"></p>
 
@@ -114,22 +114,58 @@
   setInterval(tick, 1000);
   $('year').textContent = new Date().getFullYear();
 
-  // Notify form (stores locally; wire to your email service later)
-  $('notifyForm').addEventListener('submit', e => {
+  // --- Supabase config -------------------------------------------------
+  // Paste your values from Supabase dashboard -> Settings -> API.
+  // The anon (public) key is safe to expose; NEVER put the service_role key here.
+  const SUPABASE_URL = "PASTE_YOUR_SUPABASE_URL";        // e.g. https://abcdefgh.supabase.co
+  const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY";
+  const WAITLIST_TABLE = "waitlist";
+  // ----------------------------------------------------------------------
+
+  $('notifyForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const email = $('email').value.trim();
+    const email = $('email').value.trim().toLowerCase();
     const msg = $('msg');
+    const btn = $('notifyBtn');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       msg.className = 'msg err';
       msg.textContent = 'Please enter a valid email address.';
       return;
     }
-    const list = JSON.parse(localStorage.getItem('notify_list') || '[]');
-    if (!list.includes(email)) list.push(email);
-    localStorage.setItem('notify_list', JSON.stringify(list));
-    msg.className = 'msg ok';
-    msg.textContent = 'Thank you! We\u2019ll let you know as soon as we open.';
-    $('email').value = '';
+    if (SUPABASE_URL.includes('PASTE_YOUR') || SUPABASE_ANON_KEY.includes('PASTE_YOUR')) {
+      msg.className = 'msg err';
+      msg.textContent = 'Notify form is not configured yet.';
+      console.warn('Supabase URL / anon key not set in index.html');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Saving\u2026';
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${WAITLIST_TABLE}?on_conflict=email`,
+        {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify({ email })
+        }
+      );
+      if (!res.ok) throw new Error(`Supabase insert failed: ${res.status} ${await res.text()}`);
+      msg.className = 'msg ok';
+      msg.textContent = 'Thank you! We\u2019ll let you know as soon as we open.';
+      $('email').value = '';
+    } catch (err) {
+      console.error(err);
+      msg.className = 'msg err';
+      msg.textContent = 'Something went wrong. Please try again.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Notify Me';
+    }
   });
 </script>
 </body>
